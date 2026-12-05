@@ -70,8 +70,24 @@ jobs:
           if git diff --cached --quiet; then
             echo "core-only 已是最新，无需提交。"
           else
-            git commit -m "sync: update core-only from byJoey/cfnew@core-only"
-            git push origin HEAD:core-only
+            if ! git commit -m "sync: update core-only from byJoey/cfnew@core-only" > /tmp/commit.log 2>&1; then
+              {
+                echo "### git commit 失败"
+                echo '```'
+                cat /tmp/commit.log
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            if ! git push origin HEAD:core-only > /tmp/push.log 2>&1; then
+              {
+                echo "### git push 失败"
+                echo '```'
+                cat /tmp/push.log
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
           fi
 
   sync-main:
