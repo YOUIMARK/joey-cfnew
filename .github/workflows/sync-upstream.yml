@@ -42,24 +42,24 @@ jobs:
           ref: core-only
           fetch-depth: 0
 
-      - name: Download upstream core-only
+      - name: Download upstream core-only worker
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --max-time 120 \
-            "https://codeload.github.com/byJoey/cfnew/tar.gz/refs/heads/core-only" \
-            -o /tmp/upstream-core-only.tar.gz
-          rm -rf /tmp/upstream-core-only
-          mkdir -p /tmp/upstream-core-only
-          tar -xzf /tmp/upstream-core-only.tar.gz -C /tmp/upstream-core-only --strip-components=1
+          curl -fsSL --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/byJoey/cfnew/refs/heads/core-only/_worker.js" \
+            -o "_worker.js"
 
-      - name: Mirror upstream core-only files
+      - name: Download upstream main source
         run: |
           set -euo pipefail
-          rsync -a --delete \
-            --exclude='.git/' \
-            --exclude='.github/' \
-            --exclude='wrangler.toml' \
-            /tmp/upstream-core-only/ ./
+          curl -fsSL --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/byJoey/cfnew/refs/heads/main/%E6%98%8E%E6%96%87%E6%BA%90%E5%90%97" \
+            -o "明文源吗"
+
+      - name: Remove non-core files
+        run: |
+          set -euo pipefail
+          rm -rf .gitignore docs pages.zip README.fa.md scripts
 
       - name: Commit and push core-only
         run: |
@@ -70,7 +70,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "core-only 已是最新，无需提交。"
           else
-            if ! git commit -m "sync: update core-only from byJoey/cfnew@core-only" > /tmp/commit.log 2>&1; then
+            if ! git commit -m "sync: update core-only worker and source from upstream" > /tmp/commit.log 2>&1; then
               {
                 echo "### git commit 失败"
                 echo '```'
