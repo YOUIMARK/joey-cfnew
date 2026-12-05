@@ -2,6 +2,13 @@
 
 本仓库每日自动同步上游 [byJoey/cfnew](https://github.com/byJoey/cfnew)，始终保持最新版本。
 
+## 分支说明
+
+- `core-only`（默认分支）：同步上游精简内核 `byJoey/cfnew@core-only`，对应 `_worker.js` 约 37 KB。
+- `main`：同步上游完整版 `byJoey/cfnew@main`，并生成混淆后的 `_worker.js`。
+
+两个分支均由 GitHub Actions 每日自动同步，也可在 Actions 中手动触发 `Sync Upstream`。
+
 ## 使用方法
 
 Fork 本仓库，即可获得一个会自动跟进上游更新的副本，无需手动维护。
