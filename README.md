@@ -7,7 +7,7 @@
 - `core-only`（默认分支）：同步上游精简内核 `byJoey/cfnew@core-only`，对应 `_worker.js` 约 37 KB。
 - `main`：同步上游完整版 `byJoey/cfnew@main`，并生成混淆后的 `_worker.js`。
 
-两个分支均由 GitHub Actions 每日自动同步，也可在 Actions 中手动触发 `Sync Upstream`。
+两个分支都只保留核心文件：`.github/workflows/`、`README.md`、`_worker.js`、`wrangler.toml`、`明文源吗`。均由 GitHub Actions 每日自动同步，也可在 Actions 中手动触发 `Sync Upstream`。
 
 ## 使用方法
 
