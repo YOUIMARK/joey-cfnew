@@ -1,0 +1,193 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "同步目标"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - core-only
+          - main
+  push:
+    branches:
+      - core-only
+    paths:
+      - ".github/workflows/sync-upstream.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync-core-only:
+    if: |
+      github.event_name == 'schedule' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'both' || inputs.target == 'core-only'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout core-only
+        uses: actions/checkout@v4
+        with:
+          ref: core-only
+          fetch-depth: 0
+
+      - name: Download upstream core-only
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --max-time 120 \
+            "https://codeload.github.com/byJoey/cfnew/tar.gz/refs/heads/core-only" \
+            -o /tmp/upstream-core-only.tar.gz
+          rm -rf /tmp/upstream-core-only
+          mkdir -p /tmp/upstream-core-only
+          tar -xzf /tmp/upstream-core-only.tar.gz -C /tmp/upstream-core-only --strip-components=1
+
+      - name: Mirror upstream core-only files
+        run: |
+          set -euo pipefail
+          rsync -a --delete \
+            --exclude='.git/' \
+            --exclude='.github/workflows/sync-upstream.yml' \
+            --exclude='wrangler.toml' \
+            /tmp/upstream-core-only/ ./
+
+      - name: Commit and push core-only
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "core-only 已是最新，无需提交。"
+          else
+            git commit -m "sync: update core-only from byJoey/cfnew@core-only"
+            git push origin HEAD:core-only
+          fi
+
+  sync-main:
+    if: |
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'both' || inputs.target == 'main'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Obfuscator
+        run: npm install javascript-obfuscator@5.9.0
+
+      - name: Download upstream main source
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/byJoey/cfnew/refs/heads/main/%E6%98%8E%E6%96%87%E6%BA%90%E5%90%97" \
+            -o "明文源吗"
+
+      - name: Obfuscate from local source file
+        run: |
+          cat > obfuscate.js << 'EOF'
+          const JavaScriptObfuscator = require('javascript-obfuscator');
+          const fs = require('fs');
+          const path = require('path');
+
+          const sourceFileName = '明文源吗';
+          const outputFileName = '_worker.js';
+          const sourceFilePath = path.join(process.cwd(), sourceFileName);
+
+          if (!fs.existsSync(sourceFilePath)) {
+            console.error('错误：在路径 \'' + sourceFilePath + '\' 未找到源文件。');
+            process.exit(1);
+          }
+
+          const originalCode = fs.readFileSync(sourceFilePath, 'utf8');
+
+          if (!originalCode || originalCode.trim().length === 0) {
+            console.error('错误：源文件 ' + sourceFileName + ' 为空。');
+            process.exit(1);
+          }
+
+          const obfuscationOptions = {
+            compact: true,
+            controlFlowFlattening: true,
+            controlFlowFlatteningThreshold: 0.5,
+            deadCodeInjection: false,
+            stringArray: true,
+            stringArrayEncoding: ['base64'],
+            stringArrayThreshold: 1.0,
+            stringArrayRotate: true,
+            stringArrayShuffle: true,
+            stringArrayWrappersCount: 3,
+            stringArrayWrappersChainedCalls: true,
+            stringArrayWrappersParametersMaxCount: 4,
+            renameGlobals: false,
+            identifierNamesGenerator: 'mangled-shuffled',
+            ignoreImports: true,
+            target: 'browser-no-eval',
+            numbersToExpressions: true,
+            simplify: true,
+            splitStrings: true,
+            splitStringsChunkLength: 3,
+            transformObjectKeys: true,
+            unicodeEscapeSequence: true,
+            selfDefending: false,
+            debugProtection: false,
+            debugProtectionInterval: 0,
+            disableConsoleOutput: false,
+            domainLock: []
+          };
+
+          try {
+            console.log('开始混淆...');
+            const obfuscatedCode = JavaScriptObfuscator.obfuscate(originalCode, obfuscationOptions).getObfuscatedCode();
+
+            if (!obfuscatedCode.includes('export default')) {
+              console.error('错误：混淆产物缺少 "export default"，疑似被破坏，已中止。');
+              process.exit(1);
+            }
+
+            fs.writeFileSync(path.join(process.cwd(), outputFileName), obfuscatedCode, 'utf8');
+            const originalSize = Buffer.byteLength(originalCode, 'utf8');
+            const obfuscatedSize = Buffer.byteLength(obfuscatedCode, 'utf8');
+            console.log('原始大小: ' + (originalSize / 1024).toFixed(2) + ' KB');
+            console.log('混淆后大小: ' + (obfuscatedSize / 1024).toFixed(2) + ' KB');
+            console.log('膨胀率: ' + ((obfuscatedSize / originalSize) * 100).toFixed(1) + '%');
+            console.log('完成：\'' + sourceFileName + '\' → \'' + outputFileName + '\'');
+          } catch (err) {
+            console.error('混淆失败：' + err.message);
+            console.error(err.stack);
+            process.exit(1);
+          }
+          EOF
+          node obfuscate.js
+
+      - name: Commit and push main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "明文源吗" "_worker.js"
+          if git diff --cached --quiet; then
+            echo "main 已是最新，无需提交。"
+          else
+            git commit -m "sync & obfuscate: update from byJoey/cfnew@main"
+            git push origin HEAD:main
+          fi
